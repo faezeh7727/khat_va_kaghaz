@@ -6,6 +6,7 @@ const {
 const { PostController } = require("../http/controllers/post.controller");
 const { uploadFile } = require("../utils/multer");
 const { requireRole } = require("../http/middlewares/authorization.middleware");
+const { PostReviewController } = require("../http/controllers/postReview.controller");
 const router = require("express").Router();
 
 router.post(
@@ -22,6 +23,15 @@ router.patch(
   uploadFile.single("coverImage"),
   expressAsyncHandler(PostController.updatePost)
 );
+router.patch(
+  "/submit-review/:id",
+  verifyAccessToken,
+  requireRole("AUTHOR"),
+  uploadFile.single("coverImage"),
+  expressAsyncHandler(PostReviewController.submitForReview)
+);
+router.get("/moderation/pending", verifyAccessToken, requireRole("ADMIN"), expressAsyncHandler(PostReviewController.listPending));
+router.patch("/moderation/:id", verifyAccessToken, requireRole("ADMIN"), expressAsyncHandler(PostReviewController.review));
 router.get(
   "/list",
   decideAuthMiddleware,

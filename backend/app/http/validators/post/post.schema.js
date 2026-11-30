@@ -5,7 +5,7 @@ const { MongoIDPattern } = require("../../../utils/constants");
 async function validateAddNewPost(data) {
   const isDraft = data.status === "draft";
   const addNewPostSchema = Joi.object({
-    status: Joi.string().valid("draft", "published").default("published"),
+    status: Joi.string().valid("draft", "pending_review", "changes_requested", "rejected", "published").default("draft"),
     title: isDraft
       ? Joi.string().max(100).allow("").optional()
       : Joi.string().trim().min(5).max(100).required(),

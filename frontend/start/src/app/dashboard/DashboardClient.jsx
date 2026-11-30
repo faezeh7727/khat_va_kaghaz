@@ -15,6 +15,8 @@ import ProfileStats from "../profile/_components/ProfileStats";
 import DashboardHistory from "./_components/DashboardHistory";
 import WeeklyReadingStreak from "./_components/WeeklyReadingStreak";
 import RecommendedArticle from "./_components/RecommendedArticle";
+import AuthorApplicationCard from "./_components/AuthorApplicationCard";
+import AdminDashboardOverview from "./_components/AdminDashboardOverview";
 
 const roleNames = { READER: "خواننده", AUTHOR: "نویسنده", ADMIN: "مدیر" };
 const roleDescriptions = {
@@ -48,6 +50,10 @@ export default function DashboardClient() {
   const role = dashboard?.role || user.role || "READER";
   const stats = dashboard?.stats;
   const displayName = user.name || user.username || "کاربر";
+  if (role === "ADMIN") {
+    return <AdminDashboardOverview stats={stats} isLoading={!dashboard && !hasError} hasError={hasError} />;
+  }
+
   return (
     <main className="profile-page dashboard-page" dir="rtl">
       <section className="dashboard-welcome" aria-labelledby="dashboard-title">
@@ -95,28 +101,34 @@ export default function DashboardClient() {
         </nav>
       )}
 
-      <WeeklyReadingStreak
-        activity={role === "AUTHOR" ? dashboard?.writingActivity || [] : dashboard?.readingActivity || []}
-        mode={role === "AUTHOR" ? "writing" : "reading"}
-        isLoading={!dashboard && !hasError}
-      />
+      {role === "READER" && <AuthorApplicationCard />}
 
-      <DashboardHistory
-        role={role}
-        stats={stats}
-        createdAt={user.createdAt}
-        recentReads={dashboard?.recentReads || []}
-        isLoading={!dashboard && !hasError}
-        hasError={hasError}
-      />
+      {role !== "ADMIN" && (
+        <>
+          <WeeklyReadingStreak
+            activity={role === "AUTHOR" ? dashboard?.writingActivity || [] : dashboard?.readingActivity || []}
+            mode={role === "AUTHOR" ? "writing" : "reading"}
+            isLoading={!dashboard && !hasError}
+          />
 
-      <RecommendedArticle
-        recommendation={dashboard?.recommendedPost || null}
-        recommendations={dashboard?.recommendedPosts || []}
-        interests={user.interests || []}
-        isLoading={!dashboard && !hasError}
-        hasError={hasError}
-      />
+          <DashboardHistory
+            role={role}
+            stats={stats}
+            createdAt={user.createdAt}
+            recentReads={dashboard?.recentReads || []}
+            isLoading={!dashboard && !hasError}
+            hasError={hasError}
+          />
+
+          <RecommendedArticle
+            recommendation={dashboard?.recommendedPost || null}
+            recommendations={dashboard?.recommendedPosts || []}
+            interests={user.interests || []}
+            isLoading={!dashboard && !hasError}
+            hasError={hasError}
+          />
+        </>
+      )}
     </main>
   );
 }

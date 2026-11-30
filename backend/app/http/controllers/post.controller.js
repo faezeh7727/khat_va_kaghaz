@@ -22,7 +22,7 @@ class PostController extends Controller {
     super();
   }
   async getAllPosts(req, res) {
-    let dbQuery = { status: { $ne: "draft" } };
+    let dbQuery = { status: "published" };
     const user = req.user;
     let { search, categorySlug, sort, page, limit } = req.query;
     page = Number(page) || 1;
@@ -72,7 +72,7 @@ class PostController extends Controller {
         {
           path: "related",
           model: "Post",
-          match: { status: { $ne: "draft" } },
+          match: { status: "published" },
           select: {
             title: 1,
             slug: 1,
@@ -120,7 +120,7 @@ class PostController extends Controller {
   async getMyPosts(req, res) {
     const posts = await PostModel.find(
       { author: req.user._id },
-      { title: 1, slug: 1, briefText: 1, category: 1, status: 1, updatedAt: 1, likes: 1 }
+      { title: 1, slug: 1, briefText: 1, category: 1, status: 1, reviewStatus: 1, reviewNote: 1, reviewedAt: 1, submittedAt: 1, pendingRevision: 1, updatedAt: 1, likes: 1 }
     )
       .populate("category", "title slug")
       .sort({ updatedAt: -1 });
@@ -169,10 +169,18 @@ class PostController extends Controller {
     const post = await PostModel.findById(req.params.id).populate("category", "title slug");
     if (!post) throw createHttpError.NotFound("نوشته پیدا نشد.");
     this.assertPostManager(req.user, post);
+    const postData = post.toObject({ virtuals: true });
+    const toCoverUrl = (value) => !value ? null : /^https?:\/\//i.test(value) || value.startsWith("/") ? value : `${process.env.SERVER_URL}/${value}`;
+    if (postData.pendingRevision?.coverImage) {
+      const revisionCover = postData.pendingRevision.coverImage;
+      postData.pendingRevision.coverImageUrl = typeof revisionCover === "string"
+        ? { light: toCoverUrl(revisionCover), dark: toCoverUrl(revisionCover) }
+        : { light: toCoverUrl(revisionCover.light), dark: toCoverUrl(revisionCover.dark) };
+    }
 
     return res.status(HttpStatus.OK).json({
       statusCode: HttpStatus.OK,
-      data: { post },
+      data: { post: postData },
     });
   }
   async getBookmarkedPosts(req, res) {
@@ -184,7 +192,7 @@ class PostController extends Controller {
         {
           path: "related",
           model: "Post",
-          match: { status: { $ne: "draft" } },
+          match: { status: "published" },
           select: { title: 1, slug: 1, briefText: 1, coverImage: 1, author: 1 },
           populate: [
             {
@@ -202,7 +210,7 @@ class PostController extends Controller {
       ],
     });
 
-    const posts = copyObject((user?.bookmarkedPosts || []).filter((post) => post && post.status !== "draft").reverse());
+    const posts = copyObject((user?.bookmarkedPosts || []).filter((post) => post && post.status === "published").reverse());
     for (const post of posts) {
       await transformPost(post, req.user);
     }
@@ -225,7 +233,7 @@ class PostController extends Controller {
       {
         path: "related",
         model: "Post",
-        match: { status: { $ne: "draft" } },
+        match: { status: "published" },
         select: {
           title: 1,
           slug: 1,
@@ -251,7 +259,7 @@ class PostController extends Controller {
     if (!post) throw createHttpError.NotFound("پستی با این مشخصات یافت نشد");
     const postAuthorId = post.author?._id || post.author;
     const canViewDraft = user && (user.role === "ADMIN" || String(postAuthorId) === String(user._id));
-    if (post.status === "draft" && !canViewDraft) {
+    if (post.status !== "published" && !canViewDraft) {
       throw createHttpError.NotFound("Post not found.");
     }
     const { id: postId } = post;
@@ -297,10 +305,15 @@ class PostController extends Controller {
     };
     rest.tags = parseArray(rest.tags);
     rest.related = parseArray(rest.related);
-    const status = rest.status || "published";
-    if (!["draft", "published"].includes(status)) {
-      throw createHttpError.BadRequest("وضعیت نوشته معتبر نیست.");
+    const requestedStatus = rest.status || "pending_review";
+    if (!["draft", "pending_review", "published"].includes(requestedStatus)) {
+      throw createHttpError.BadRequest("Post status is invalid.");
     }
+    const status = requestedStatus === "draft"
+      ? "draft"
+      : req.user.role === "ADMIN" && requestedStatus === "published"
+        ? "published"
+        : "pending_review";
     await validateAddNewPost({ ...rest, status, coverImage });
     const {
       title,
@@ -334,6 +347,8 @@ class PostController extends Controller {
       related,
       author,
       coverImage,
+      reviewStatus: "none",
+      submittedAt: status === "pending_review" ? new Date() : null,
     });
 
     if (!post?._id) throw createHttpError.InternalServerError("پست ثبت نشد");
@@ -357,6 +372,9 @@ class PostController extends Controller {
 
     const post = await this.findPostById(id);
     this.assertPostManager(req.user, post);
+    if (req.user.role !== "ADMIN" && post.status === "published") {
+      throw createHttpError.Forbidden("برای ویرایش نوشتهٔ منتشرشده از مسیر ارسال برای بررسی استفاده کنید.");
+    }
     const data = copyObject(rest);
     for (const key of ["tags", "related"]) {
       if (typeof data[key] === "string") {
@@ -376,8 +394,11 @@ class PostController extends Controller {
     }
 
     const status = data.status || post.status || "published";
-    if (!["draft", "published"].includes(status)) {
+    if (!["draft", "pending_review", "changes_requested", "rejected", "published"].includes(status)) {
       throw createHttpError.BadRequest("وضعیت نوشته معتبر نیست.");
+    }
+    if (req.user.role !== "ADMIN" && status === "published") {
+      throw createHttpError.Forbidden("نویسنده نمی‌تواند نوشته را مستقیم منتشر کند.");
     }
     data.status = status;
     if (status === "draft" && !data.slug) {

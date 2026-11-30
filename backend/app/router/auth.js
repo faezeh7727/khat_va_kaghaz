@@ -3,6 +3,7 @@ const expressAsyncHandler = require("express-async-handler");
 const { verifyAccessToken } = require("../http/middlewares/auth.middleware");
 const { uploadFile } = require("../utils/multer");
 const { requireRole } = require("../http/middlewares/authorization.middleware");
+const { AuthorApplicationController } = require("../http/controllers/authorApplication.controller");
 const router = require("express").Router();
 
 router.post("/signup", expressAsyncHandler(UserAuthController.signup));
@@ -36,6 +37,10 @@ router.get(
 router.get("/dashboard", verifyAccessToken, expressAsyncHandler(UserAuthController.getDashboard));
 router.get("/recommendations", verifyAccessToken, expressAsyncHandler(UserAuthController.getRecommendations));
 router.get("/comments", verifyAccessToken, expressAsyncHandler(UserAuthController.getMyComments));
+router.post("/author-application", verifyAccessToken, expressAsyncHandler(AuthorApplicationController.submit));
+router.get("/author-application/mine", verifyAccessToken, expressAsyncHandler(AuthorApplicationController.mine));
+router.get("/author-applications", verifyAccessToken, requireRole("ADMIN"), expressAsyncHandler(AuthorApplicationController.listPending));
+router.patch("/author-applications/:id", verifyAccessToken, requireRole("ADMIN"), expressAsyncHandler(AuthorApplicationController.review));
 router.get(
   "/author-feedback",
   verifyAccessToken,

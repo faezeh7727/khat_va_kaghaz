@@ -46,7 +46,7 @@ async function findRecommendedPosts(user) {
   });
   if (matchingCategoryIds.length) clauses.push({ category: { $in: matchingCategoryIds } });
 
-  const posts = await PostModel.find({ status: { $ne: "draft" }, $or: clauses }, {
+  const posts = await PostModel.find({ status: "published", $or: clauses }, {
     title: 1,
     slug: 1,
     briefText: 1,
@@ -99,7 +99,7 @@ class UserAuthController extends Controller {
     super();
   }
   async signup(req, res) {
-    const { name, email, password, role } = await validateSignupSchema(req.body);
+    const { name, email, password } = await validateSignupSchema(req.body);
 
     // checking if the user is already in the data base :
     const existedUser = await this.checkUserExist(email);
@@ -114,7 +114,7 @@ class UserAuthController extends Controller {
       name: name,
       email: email.toLowerCase().trim(),
       password: hashedPassword,
-      role,
+      role: "READER",
     });
 
     await setAccessToken(res, user);

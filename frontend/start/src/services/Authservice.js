@@ -135,6 +135,38 @@ const Authservice = {
       throw new Error(getServerMessage(error), { cause: error });
     }
   },
+  async getMyAuthorApplication() {
+    try {
+      const response = await http.get("/user/author-application/mine");
+      return response.data?.data?.application || null;
+    } catch (error) {
+      throw new Error(getServerMessage(error), { cause: error });
+    }
+  },
+  async submitAuthorApplication(values) {
+    try {
+      const response = await http.post("/user/author-application", values);
+      return response.data?.data?.application || null;
+    } catch (error) {
+      throw new Error(getServerMessage(error), { cause: error });
+    }
+  },
+  async getPendingAuthorApplications() {
+    try {
+      const response = await http.get("/user/author-applications");
+      return response.data?.data?.applications || [];
+    } catch (error) {
+      throw new Error(getServerMessage(error), { cause: error });
+    }
+  },
+  async reviewAuthorApplication(id, action, note) {
+    try {
+      const response = await http.patch(`/user/author-applications/${encodeURIComponent(id)}`, { action, note });
+      return response.data?.data?.application || null;
+    } catch (error) {
+      throw new Error(getServerMessage(error), { cause: error });
+    }
+  },
   async logout() {
     try {
       const response = await http.post("/user/logout");

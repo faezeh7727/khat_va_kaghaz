@@ -10,6 +10,13 @@ import SubmitButtun from "@/ui/SubmitButtun";
 
 const dateFormat = new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium" });
 const numberFormat = new Intl.NumberFormat("fa-IR");
+const postStatusLabels = {
+  draft: "پیش‌نویس",
+  pending_review: "منتظر بررسی",
+  changes_requested: "نیازمند اصلاح",
+  rejected: "ردشده",
+  published: "منتشرشده",
+};
 
 function AuthorPostsContent() {
   const [posts, setPosts] = useState([]);
@@ -63,12 +70,13 @@ function AuthorPostsContent() {
               <div className="author-post-copy">
                 <div className="author-post-meta">
                   <span className="author-post-category"><BookOpenIcon aria-hidden="true" />{post.category?.title || "بدون دسته‌بندی"}</span>
-                  <span className={`author-post-status${post.status === "draft" ? " is-draft" : ""}`}><i aria-hidden="true" />{post.status === "draft" ? "پیش‌نویس" : "منتشرشده"}</span>
+                  <span className={`author-post-status is-${post.reviewStatus && post.reviewStatus !== "none" ? post.reviewStatus : post.pendingRevision ? "draft" : post.status}`}><i aria-hidden="true" />{post.pendingRevision && post.reviewStatus === "none" ? "پیش‌نویس ویرایش" : postStatusLabels[post.reviewStatus && post.reviewStatus !== "none" ? post.reviewStatus : post.status] || "پیش‌نویس"}</span>
                   <time className="author-post-date" dateTime={post.updatedAt}><CalendarDaysIcon aria-hidden="true" />{post.updatedAt ? dateFormat.format(new Date(post.updatedAt)) : ""}</time>
                 </div>
-                <h2>{post.title}</h2>
-                <p>{post.briefText}</p>
-                {post.status !== "draft" && (
+                <h2>{post.pendingRevision?.title || post.title}</h2>
+                <p>{post.pendingRevision?.briefText || post.briefText}</p>
+                {post.reviewNote && <p className="review-feedback-note author-post-review-note"><strong>یادداشت ادمین:</strong> {post.reviewNote}</p>}
+                {post.status === "published" && (
                   <div className="author-post-metrics" aria-label="آمار نوشته">
                     {(post.viewsCount ?? post.viewCount ?? post.views) != null && <span><EyeIcon aria-hidden="true" />{numberFormat.format(post.viewsCount ?? post.viewCount ?? post.views)} <small>بازدید</small></span>}
                     <span><HeartIcon aria-hidden="true" />{numberFormat.format(post.likesCount || 0)} <small>پسند</small></span>
@@ -77,7 +85,7 @@ function AuthorPostsContent() {
                 )}
               </div>
               <div className="author-post-actions">
-                {post.slug && post.status !== "draft" && <Link className="author-preview-link" href={`/blogs/${encodeURIComponent(post.slug)}`}>مشاهده نوشته <ArrowLeftIcon aria-hidden="true" /></Link>}
+                {post.slug && post.status === "published" && <Link className="author-preview-link" href={`/blogs/${encodeURIComponent(post.slug)}`}>مشاهده نوشته <ArrowLeftIcon aria-hidden="true" /></Link>}
                 <Link className="author-edit-link" href={`/dashboard/posts/${post._id}/edit`}><PencilSquareIcon aria-hidden="true" /> ویرایش</Link>
                 <button className="author-delete-link" type="button" onClick={() => { setDeleteError(""); setPostToDelete(post); }} aria-label={`حذف نوشته ${post.title || "بدون عنوان"}`}><TrashIcon aria-hidden="true" /><span>حذف</span></button>
               </div>

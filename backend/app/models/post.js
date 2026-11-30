@@ -3,7 +3,23 @@ const ObjectId = mongoose.Schema.Types.ObjectId;
 
 const PostSchema = new mongoose.Schema(
   {
-    status: { type: String, enum: ["draft", "published"], default: "published", index: true },
+    status: {
+      type: String,
+      enum: ["draft", "pending_review", "changes_requested", "rejected", "published"],
+      default: "draft",
+      index: true,
+    },
+    reviewStatus: {
+      type: String,
+      enum: ["none", "pending_review", "changes_requested", "rejected"],
+      default: "none",
+      index: true,
+    },
+    reviewNote: { type: String, trim: true, maxlength: 2000, default: "" },
+    reviewedBy: { type: ObjectId, ref: "User", default: null },
+    reviewedAt: { type: Date, default: null },
+    submittedAt: { type: Date, default: null, index: true },
+    pendingRevision: { type: mongoose.Schema.Types.Mixed, default: null },
     title: { type: String, required() { return this.status === "published"; } },
     slug: { type: String, required() { return this.status === "published"; }, unique: true }, // page link in front-end : jsx-in-react.js
     category: {

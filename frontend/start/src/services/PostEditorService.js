@@ -32,6 +32,20 @@ const PostEditorService = {
       : await http.post(url, formData, { headers: { "Content-Type": "multipart/form-data" } });
     return response.data?.data || null;
   }),
+  submitForReview: (formData, id) => request(async () => {
+    const response = await http.patch(`/post/submit-review/${encodeURIComponent(id)}`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return response.data?.data || null;
+  }),
+  getPendingReview: () => request(async () => {
+    const response = await http.get("/post/moderation/pending");
+    return response.data?.data?.posts || [];
+  }),
+  reviewPost: (id, action, note) => request(async () => {
+    const response = await http.patch(`/post/moderation/${encodeURIComponent(id)}`, { action, note });
+    return response.data?.data?.post || null;
+  }),
   remove: (id) => request(async () => {
     const response = await http.delete(`/post/remove/${encodeURIComponent(id)}`);
     return response.data?.data || null;

@@ -2,10 +2,13 @@
 
 import { useActionState, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import toast from "react-hot-toast";
-import { ChatBubbleLeftEllipsisIcon } from "@heroicons/react/24/outline";
+import { ChatBubbleLeftEllipsisIcon, FlagIcon } from "@heroicons/react/24/outline";
 import Modal from "@/ui/Modal";
 import SubmitButtun from "@/ui/SubmitButtun";
+import CommentReportService from "@/services/CommentReportService";
+import { useAuth } from "@/context/AuthContext";
 import numberFormatter from "@/utils/numberformater";
 import { submitCommentAction } from "../_actions/commentactions";
 
@@ -62,9 +65,45 @@ function CommentDialog({ postId, slug, parentComment, onClose, onSuccess }) {
   );
 }
 
+function CommentReportDialog({ target, onClose }) {
+  const { user } = useAuth();
+  const [reason, setReason] = useState("spam");
+  const [details, setDetails] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await CommentReportService.report(target.commentId, { answerId: target.answerId || undefined, reason, details });
+      toast.success("گزارش برای بررسی ارسال شد.");
+      onClose();
+    } catch (reportError) { setError(reportError.message); }
+    finally { setSaving(false); }
+  }
+  return (
+    <Modal title="گزارش دیدگاه" eyebrow="رسیدگی به گفت‌وگو" description="دلیل گزارش را انتخاب کنید تا تحریریه بتواند آن را بررسی کند." onClose={onClose} closeDisabled={saving} size="sm" className="comment-report-dialog">
+      {!user ? <p className="comment-report-signin">برای فرستادن گزارش، ابتدا <Link href="/signin">وارد حساب کاربری‌تان شوید</Link>.</p> : (
+      <form className="comment-report-form" onSubmit={submit}>
+        <label htmlFor="comment-report-reason">دلیل گزارش</label>
+        <select id="comment-report-reason" value={reason} onChange={(event) => setReason(event.target.value)}>
+          <option value="spam">هرزنامه یا تبلیغ</option><option value="abuse">توهین یا آزار</option><option value="misinformation">اطلاعات نادرست</option><option value="privacy">نقض حریم خصوصی</option><option value="other">دلیل دیگر</option>
+        </select>
+        <label htmlFor="comment-report-details">توضیح کوتاه، اختیاری</label>
+        <textarea id="comment-report-details" value={details} onChange={(event) => setDetails(event.target.value)} rows={3} maxLength={500} />
+        {error && <p className="comment-form-error" role="alert">{error}</p>}
+        <SubmitButtun className="reading-comment-submit" pending={saving}>{saving ? "در حال ارسال…" : "ارسال گزارش"}</SubmitButtun>
+      </form>
+      )}
+    </Modal>
+  );
+}
+
 export default function PostComments({ postId, slug, comments = [], commentsCount = 0, postTitle }) {
   const router = useRouter();
   const [dialog, setDialog] = useState(null);
+  const [reportTarget, setReportTarget] = useState(null);
 
   const handleSuccess = useCallback((message) => {
     setDialog(null);
@@ -95,6 +134,7 @@ export default function PostComments({ postId, slug, comments = [], commentsCoun
                   پاسخ به دیدگاه
                 </button>
               )}
+              <button type="button" className="post-comment-report-button" onClick={() => setReportTarget({ commentId: comment._id })}><FlagIcon aria-hidden="true" />گزارش</button>
               {comment.answers?.length > 0 && (
                 <ol className="post-comment-answers">
                   {comment.answers.map((answer) => (
@@ -104,6 +144,7 @@ export default function PostComments({ postId, slug, comments = [], commentsCoun
                         {answer.createdAt && <time>{answer.createdAt}</time>}
                       </div>
                       <p>{answer.content?.text}</p>
+                      <button type="button" className="post-comment-report-button" onClick={() => setReportTarget({ commentId: comment._id, answerId: answer._id })}><FlagIcon aria-hidden="true" />گزارش</button>
                     </li>
                   ))}
                 </ol>
@@ -131,6 +172,7 @@ export default function PostComments({ postId, slug, comments = [], commentsCoun
           onSuccess={handleSuccess}
         />
       )}
+      {reportTarget && <CommentReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />}
     </section>
   );
 }

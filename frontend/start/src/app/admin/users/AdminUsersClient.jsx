@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import Authservice from "@/services/Authservice";
+import AdminNav from "../_components/AdminNav";
 
 const roleLabels = { READER: "خواننده", AUTHOR: "نویسنده", ADMIN: "مدیر" };
 
@@ -49,6 +50,7 @@ export default function AdminUsersClient() {
 
   return (
     <main className="profile-page" dir="rtl">
+      <AdminNav active="/admin/users" />
       <header className="admin-users-heading">
         <span className="profile-eyebrow">پنل مدیریت</span>
         <h1>نقش کاربران</h1>

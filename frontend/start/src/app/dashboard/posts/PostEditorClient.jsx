@@ -11,7 +11,7 @@ import useActiveTimeTracking from "@/hooks/useActiveTimeTracking";
 import SubmitButtun from "@/ui/SubmitButtun";
 import ImageCropDialog from "@/ui/ImageCropDialog";
 
-const emptyPost = { title: "", slug: "", category: "", briefText: "", keyPoint: "", quote: "", text: "", type: "free", status: "published", tags: [], readingTime: "" };
+const emptyPost = { title: "", slug: "", category: "", briefText: "", keyPoint: "", quote: "", text: "", type: "free", status: "draft", tags: [], readingTime: "" };
 
 function makeSlug(value) {
   return value.trim().toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
@@ -55,6 +55,7 @@ function EditorContent({ postId }) {
   const [saving, setSaving] = useState(false);
   const [savingStatus, setSavingStatus] = useState(null);
   const [error, setError] = useState("");
+  const [postReviewNote, setPostReviewNote] = useState("");
   const [preview, setPreview] = useState("");
   const previewUrlRef = useRef(null);
 
@@ -68,23 +69,25 @@ function EditorContent({ postId }) {
       if (!active) return;
       setCategories(loadedCategories);
       if (post) {
+        const editablePost = post.pendingRevision || post;
         setPostLoaded(true);
         setForm({
-          title: post.title || "",
-          slug: post.status === "draft" && /^draft-[a-f0-9]{24}$/i.test(post.slug || "") ? "" : post.slug || "",
-          category: post.category?._id || post.category || "",
-          briefText: post.briefText || "",
-          keyPoint: post.keyPoint || "",
-          quote: post.quote || "",
-          text: post.text || "",
-          type: post.type || "free",
-          status: post.status || "published",
-          tags: post.tags || [],
-          readingTime: post.readingTime ? String(post.readingTime) : "",
+          title: editablePost.title || "",
+          slug: post.status === "draft" && /^draft-[a-f0-9]{24}$/i.test(editablePost.slug || "") ? "" : editablePost.slug || "",
+          category: editablePost.category?._id || editablePost.category || "",
+          briefText: editablePost.briefText || "",
+          keyPoint: editablePost.keyPoint || "",
+          quote: editablePost.quote || "",
+          text: editablePost.text || "",
+          type: editablePost.type || "free",
+          status: post.reviewStatus && post.reviewStatus !== "none" ? post.reviewStatus : post.status || "draft",
+          tags: editablePost.tags || [],
+          readingTime: editablePost.readingTime ? String(editablePost.readingTime) : "",
         });
-        setTags(post.tags || []);
-        setExistingImage(post.coverImageUrl?.light || post.coverImage?.light || "");
-        setSlugEdited(!(post.status === "draft" && /^draft-[a-f0-9]{24}$/i.test(post.slug || "")));
+        setTags(editablePost.tags || []);
+        setPostReviewNote(post.reviewNote || "");
+        setExistingImage(editablePost.coverImageUrl?.light || editablePost.coverImage?.light || post.coverImageUrl?.light || "");
+        setSlugEdited(!(post.status === "draft" && /^draft-[a-f0-9]{24}$/i.test(editablePost.slug || "")));
       }
     }).catch((loadError) => { if (active) setError(getPersianPostError(loadError.message)); })
       .finally(() => { if (active) setLoading(false); });
@@ -138,11 +141,11 @@ function EditorContent({ postId }) {
   async function submit(event) {
     event.preventDefault();
     setError("");
-    const nextStatus = event.nativeEvent.submitter?.value || form.status || "published";
+    const nextStatus = event.nativeEvent.submitter?.value || "pending_review";
     if (form.title.length > 100) return setError("عنوان نمی‌تواند بیشتر از ۱۰۰ نویسه باشد.");
     if (form.category && !/^[a-f\d]{24}$/i.test(form.category)) return setError("دسته‌بندی معتبر نیست. لطفاً دوباره انتخابش کن.");
     if (form.type && !["free", "premium"].includes(form.type)) return setError("نوع دسترسی نوشته معتبر نیست.");
-    if (nextStatus === "published") {
+    if (nextStatus !== "draft") {
       if (form.readingTime && (!Number.isInteger(Number(form.readingTime)) || Number(form.readingTime) < 1)) return setError("زمان مطالعه باید یک عدد صحیح و دست‌کم ۱ دقیقه باشد.");
       if (!form.title.trim() || form.title.trim().length < 5) return setError("عنوان نوشته باید دست‌کم ۵ نویسه باشد.");
       if (!form.slug.trim()) return setError("نشانی نوشته را وارد کن.");
@@ -169,7 +172,8 @@ function EditorContent({ postId }) {
     setSaving(true);
     setSavingStatus(nextStatus);
     try {
-      await PostEditorService.save(data, postId);
+      if (isEdit) await PostEditorService.submitForReview(data, postId);
+      else await PostEditorService.save(data);
       router.push("/dashboard/posts");
       router.refresh();
     } catch (saveError) {
@@ -195,8 +199,15 @@ function EditorContent({ postId }) {
         <Link className="author-back-link" href="/dashboard/posts"><ArrowRightIcon aria-hidden="true" /> نوشته‌های من</Link>
       </header>
 
+      {isEdit && postReviewNote && (
+        <aside className="review-feedback-note" role="status">
+          <strong>یادداشت ادمین</strong>
+          <p>{postReviewNote || "برای این نوشته اصلاحاتی درخواست شده است."}</p>
+        </aside>
+      )}
+
       <section className="author-writing-overview" aria-label="آمار نوشته">
-        <div className="author-writing-overview-label"><DocumentTextIcon aria-hidden="true" /><span>وضعیت نگارش</span><strong>{form.status === "draft" ? "پیش‌نویس" : "در حال نگارش"}</strong></div>
+        <div className="author-writing-overview-label"><DocumentTextIcon aria-hidden="true" /><span>وضعیت نگارش</span><strong>{{ draft: "پیش‌نویس", pending_review: "منتظر بررسی", changes_requested: "نیازمند اصلاح", rejected: "ردشده", published: "منتشرشده" }[form.status] || "در حال نگارش"}</strong></div>
         <div className="author-writing-metrics">
           <span><DocumentTextIcon aria-hidden="true" /> {wordCount.toLocaleString("fa-IR")} واژه</span>
           <span><ClockIcon aria-hidden="true" /> {readingMinutes.toLocaleString("fa-IR")} دقیقه خوانش</span>
@@ -281,7 +292,7 @@ function EditorContent({ postId }) {
           <div className="author-form-actions">
             <Link className="author-back-link" href="/dashboard/posts">انصراف</Link>
             <SubmitButtun className="author-save-draft-button" name="status" value="draft" pending={saving && savingStatus === "draft"} disabled={saving && savingStatus !== "draft"}>ذخیره‌ی پیش‌نویس</SubmitButtun>
-            <SubmitButtun className="author-action-button" name="status" value="published" pending={saving && savingStatus === "published"} disabled={saving && savingStatus !== "published"}>{saving && savingStatus === "published" ? "در حال ذخیره..." : <><CheckIcon aria-hidden="true" /> {isEdit && form.status === "published" ? "ذخیره و انتشار" : "انتشار نوشته"}</>}</SubmitButtun>
+            <SubmitButtun className="author-action-button" name="status" value="pending_review" pending={saving && savingStatus === "pending_review"} disabled={saving && savingStatus !== "pending_review"}>{saving && savingStatus === "pending_review" ? "در حال ارسال..." : <><CheckIcon aria-hidden="true" /> ارسال برای بررسی</>}</SubmitButtun>
           </div>
         </footer>
       </form>
